@@ -13,6 +13,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /srv
+# Debian security fixes newer than the base image (Trivy gates on fixable HIGH/CRITICAL).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 # Binary wheels only: no compiler in the image, no source builds of numpy.
 RUN pip install --only-binary=:all: -r requirements.txt

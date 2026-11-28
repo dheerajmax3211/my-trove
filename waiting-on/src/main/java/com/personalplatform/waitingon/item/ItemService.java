@@ -79,7 +79,7 @@ public class ItemService {
         if (n.amount() != null && n.currency() == null) {
             throw new IllegalArgumentException("currency is required when amount is given");
         }
-        OffsetDateTime now = OffsetDateTime.now(clock);
+        OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS); // what PostgreSQL stores
         long daysUntil = ChronoUnit.DAYS.between(LocalDate.now(clock), n.expectedBy());
         EscalationPlan plan = n.plan() != null ? n.plan() : EscalationPlan.defaultFor(n.category(), daysUntil);
         UUID id = UuidV7.next();
@@ -163,7 +163,7 @@ public class ItemService {
 
     private WaitingItem close(String ownerUid, UUID id, ItemStatus to, EventType type, String outcome) {
         WaitingItem item = require(ownerUid, id);
-        OffsetDateTime now = OffsetDateTime.now(clock);
+        OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS); // what PostgreSQL stores
         if (!items.transition(id, ItemStatus.ACTIVE, to, outcome, now)) {
             throw new InvalidStateException("Item is already " + item.status());
         }
@@ -188,7 +188,7 @@ public class ItemService {
         if (item.status().isTerminal()) {
             throw new InvalidStateException("Item is already " + item.status());
         }
-        OffsetDateTime now = OffsetDateTime.now(clock);
+        OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS); // what PostgreSQL stores
         events.append(id, ownerUid, EventType.SNOOZED, "Follow-ups postponed by " + Plurals.days(days), null, null, now);
         items.touch(id, now);
         scheduler.snooze(id, days); // failure rolls back the event
