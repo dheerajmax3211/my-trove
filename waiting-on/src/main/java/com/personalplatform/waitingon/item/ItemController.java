@@ -31,6 +31,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -55,6 +56,17 @@ public class ItemController {
             @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal amount,
             @Pattern(regexp = "[A-Z]{3}", message = "must be an ISO 4217 code such as USD") String currency,
             @NotNull LocalDate expectedBy,
+            @Valid PlanRequest plan) {
+    }
+
+    /** Partial update: null fields are left unchanged. A new plan replaces the schedule; a new date shifts it. */
+    public record EditItemRequest(
+            @Size(min = 1, max = 200) String title,
+            @Size(min = 1, max = 200) String counterparty,
+            @Email @Size(max = 320) String counterpartyEmail,
+            @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal amount,
+            @Pattern(regexp = "[A-Z]{3}", message = "must be an ISO 4217 code such as USD") String currency,
+            LocalDate expectedBy,
             @Valid PlanRequest plan) {
     }
 
@@ -140,6 +152,15 @@ public class ItemController {
     @GetMapping("/{id}")
     public ItemResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return detail(service.get(jwt.getSubject(), id));
+    }
+
+    @PatchMapping("/{id}")
+    public ItemResponse edit(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+            @Valid @RequestBody EditItemRequest r) {
+        EscalationPlan plan = r.plan() == null ? null : new EscalationPlan(r.plan().nudgeAfterDays(),
+                r.plan().escalateAfterDays(), r.plan().finalNoticeAfterDays(), r.plan().expireAfterDays());
+        return detail(service.edit(jwt.getSubject(), id, new ItemService.EditItem(r.title(), r.counterparty(),
+                r.counterpartyEmail(), r.amount(), r.currency(), r.expectedBy(), plan)));
     }
 
     @PostMapping("/{id}/resolve")

@@ -1,5 +1,6 @@
 package com.personalplatform.waitingon.temporal;
 
+import com.personalplatform.waitingon.escalation.EscalationPlan;
 import com.personalplatform.waitingon.item.ItemExceptions.FollowUpUnavailableException;
 import com.personalplatform.waitingon.item.WaitingItem;
 import com.personalplatform.waitingon.reply.ReplyOutcome;
@@ -77,6 +78,11 @@ public class TemporalFollowUpScheduler implements FollowUpScheduler {
     @Override
     public void snooze(UUID itemId, int days) {
         signal(itemId, wf -> wf.snooze(days));
+    }
+
+    @Override
+    public void reschedule(UUID itemId, EscalationPlan plan) {
+        signal(itemId, wf -> wf.reschedule(plan));
     }
 
     @Override

@@ -10,6 +10,7 @@ import io.temporal.workflow.Workflow;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import org.slf4j.Logger;
 
 /**
@@ -54,18 +55,19 @@ public class FollowUpWorkflowImpl implements FollowUpWorkflow {
     private ItemStatus closeStatus;
     private String closeOutcome;
     private long startMillis;
+    private EscalationPlan plan;
 
     @Override
     public FollowUpResult run(FollowUpInput input) {
         UUID itemId = input.itemId();
-        EscalationPlan plan = input.plan();
+        plan = input.plan();
         // A restarted workflow (see FollowUpReconciler) keeps the item's original dates and skips what already ran.
         startMillis = input.anchorMillis() != null ? input.anchorMillis() : Workflow.currentTimeMillis();
         Stage resumeAt = input.resumeAt() != null ? input.resumeAt() : Stage.AWAITING_NUDGE;
         stage = resumeAt;
 
         if (resumeAt.ordinal() < Stage.NUDGED.ordinal()) {
-            if (!waitFor(NextAction.NUDGE, plan.nudgeAfterDays(), true)) {
+            if (!waitFor(NextAction.NUDGE, EscalationPlan::nudgeAfterDays, true)) {
                 return finish(itemId);
             }
             if (!escalateNow) { // a refusal skips the friendly reminder
@@ -77,7 +79,7 @@ public class FollowUpWorkflowImpl implements FollowUpWorkflow {
         }
 
         if (resumeAt.ordinal() < Stage.ESCALATED.ordinal()) {
-            if (!waitFor(NextAction.ESCALATE, plan.escalateAfterDays(), true)) {
+            if (!waitFor(NextAction.ESCALATE, EscalationPlan::escalateAfterDays, true)) {
                 return finish(itemId);
             }
             if (runStep(activities::draftEscalation, itemId) == StepResult.ITEM_CLOSED) {
@@ -87,7 +89,7 @@ public class FollowUpWorkflowImpl implements FollowUpWorkflow {
         }
 
         if (plan.hasFinalNotice() && resumeAt.ordinal() < Stage.FINAL_NOTICE.ordinal()) {
-            if (!waitFor(NextAction.FINAL_NOTICE, plan.finalNoticeAfterDays(), false)) {
+            if (!waitFor(NextAction.FINAL_NOTICE, EscalationPlan::finalNoticeAfterDays, false)) {
                 return finish(itemId);
             }
             if (runStep(activities::sendFinalNotice, itemId) == StepResult.ITEM_CLOSED) {
@@ -96,7 +98,7 @@ public class FollowUpWorkflowImpl implements FollowUpWorkflow {
             stage = Stage.FINAL_NOTICE;
         }
 
-        if (!waitFor(NextAction.EXPIRE, plan.expireAfterDays(), false)) {
+        if (!waitFor(NextAction.EXPIRE, EscalationPlan::expireAfterDays, false)) {
             return finish(itemId);
         }
         String outcome = "No resolution " + plan.expireAfterDays() + " days after tracking started";
@@ -110,7 +112,7 @@ public class FollowUpWorkflowImpl implements FollowUpWorkflow {
      * Waits until the stage is due. Returns true when the stage should run, false when the workflow was closed by a
      * signal. Re-evaluates after every schedule change, so a snooze simply moves the due time.
      */
-    private boolean waitFor(NextAction action, int offsetDays, boolean skippableByRefusal) {
+    private boolean waitFor(NextAction action, ToIntFunction<EscalationPlan> offset, boolean skippableByRefusal) {
         nextAction = action;
         while (true) {
             if (closed) {
@@ -120,7 +122,7 @@ public class FollowUpWorkflowImpl implements FollowUpWorkflow {
                 nextActionAt = Workflow.currentTimeMillis();
                 return true;
             }
-            long due = startMillis + (offsetDays + (long) shiftDays) * DAY_MILLIS;
+            long due = startMillis + (offset.applyAsInt(plan) + (long) shiftDays) * DAY_MILLIS;
             nextActionAt = due;
             long remaining = due - Workflow.currentTimeMillis();
             if (remaining <= 0) {
@@ -190,6 +192,15 @@ public class FollowUpWorkflowImpl implements FollowUpWorkflow {
             return;
         }
         shiftSchedule(days);
+    }
+
+    @Override
+    public void reschedule(EscalationPlan newPlan) {
+        if (closed || newPlan == null) {
+            return;
+        }
+        plan = newPlan;
+        scheduleVersion++;
     }
 
     @Override

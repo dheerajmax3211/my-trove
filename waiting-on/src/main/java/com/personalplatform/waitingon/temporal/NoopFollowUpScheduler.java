@@ -1,5 +1,6 @@
 package com.personalplatform.waitingon.temporal;
 
+import com.personalplatform.waitingon.escalation.EscalationPlan;
 import com.personalplatform.waitingon.item.WaitingItem;
 import com.personalplatform.waitingon.reply.ReplyOutcome;
 import com.personalplatform.waitingon.workflow.FollowUpScheduler;
@@ -32,6 +33,10 @@ public class NoopFollowUpScheduler implements FollowUpScheduler {
 
     @Override
     public void snooze(UUID itemId, int days) {
+    }
+
+    @Override
+    public void reschedule(UUID itemId, EscalationPlan plan) {
     }
 
     @Override

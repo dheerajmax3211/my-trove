@@ -1,5 +1,6 @@
 package com.personalplatform.waitingon.workflow;
 
+import com.personalplatform.waitingon.escalation.EscalationPlan;
 import com.personalplatform.waitingon.item.WaitingItem;
 import com.personalplatform.waitingon.reply.ReplyOutcome;
 import java.util.Optional;
@@ -22,6 +23,9 @@ public interface FollowUpScheduler {
     void cancel(UUID itemId);
 
     void snooze(UUID itemId, int days);
+
+    /** Replaces the remaining schedule of an active item with an edited plan, anchored to its original creation. */
+    void reschedule(UUID itemId, EscalationPlan plan);
 
     void replyReceived(UUID itemId, ReplyOutcome classification);
 

@@ -103,6 +103,24 @@ public class ItemRepository {
                 .execute() == 1;
     }
 
+    /** Writes the editable fields of an active item (the caller has checked it is still open). */
+    public void updateDetails(WaitingItem i, OffsetDateTime now) {
+        dsl.update(ITEMS)
+                .set(ITEMS.TITLE, i.title())
+                .set(ITEMS.COUNTERPARTY, i.counterparty())
+                .set(ITEMS.COUNTERPARTY_EMAIL, i.counterpartyEmail())
+                .set(ITEMS.AMOUNT, i.amount())
+                .set(ITEMS.CURRENCY, i.currency())
+                .set(ITEMS.EXPECTED_BY, i.expectedBy())
+                .set(ITEMS.NUDGE_AFTER_DAYS, i.plan().nudgeAfterDays())
+                .set(ITEMS.ESCALATE_AFTER_DAYS, i.plan().escalateAfterDays())
+                .set(ITEMS.FINAL_NOTICE_AFTER_DAYS, i.plan().finalNoticeAfterDays())
+                .set(ITEMS.EXPIRE_AFTER_DAYS, i.plan().expireAfterDays())
+                .set(ITEMS.UPDATED_AT, now)
+                .where(ITEMS.ID.eq(i.id()))
+                .execute();
+    }
+
     public void touch(UUID id, OffsetDateTime now) {
         dsl.update(ITEMS).set(ITEMS.UPDATED_AT, now).where(ITEMS.ID.eq(id)).execute();
     }

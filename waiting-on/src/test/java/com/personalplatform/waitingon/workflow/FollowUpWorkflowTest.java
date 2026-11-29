@@ -319,6 +319,19 @@ class FollowUpWorkflowTest {
         assertAtDay(activities.call("sendNudge"), 8);
     }
 
+    @Test
+    void rescheduleReplacesTheRemainingPlanAndKeepsTheOriginalAnchor() {
+        FollowUpWorkflow wf = start(PLAN); // nudge 3, escalate 10, final 21, expire 45
+        env.sleep(Duration.ofDays(1));
+        wf.reschedule(new EscalationPlan(6, 12, 0, 20)); // the counterparty agreed to a later date
+        assertThat(wf.state().nextActionAtEpochMillis()).isBetween(startedAt + 6 * DAY, startedAt + 6 * DAY + 30_000);
+        await(wf);
+        assertAtDay(activities.call("sendNudge"), 6);
+        assertAtDay(activities.call("draftEscalation"), 12);
+        assertAtDay(activities.call("closeItem"), 20);
+        assertThat(activities.names()).doesNotContain("sendFinalNotice");
+    }
+
     // ---------------------------------------------------------------- replies
 
     @Test

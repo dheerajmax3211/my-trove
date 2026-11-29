@@ -66,6 +66,11 @@ public class ItemService {
             java.math.BigDecimal amount, String currency, LocalDate expectedBy, EscalationPlan plan) {
     }
 
+    /** Changes to an open item. Null fields are left as they are. */
+    public record EditItem(String title, String counterparty, String counterpartyEmail, java.math.BigDecimal amount,
+            String currency, LocalDate expectedBy, EscalationPlan plan) {
+    }
+
     /**
      * An item with its follow-up as of now: {@code followUp} is the live workflow state when Temporal answered, and
      * {@code nextStep} is what happens next (from the workflow, or from the stored plan when it did not answer).
@@ -180,6 +185,59 @@ public class ItemService {
                     + "its next step: {}", id, e.getMessage());
         }
         return require(ownerUid, id);
+    }
+
+    /**
+     * Edits an open item. Moving the expected date without giving a plan moves every stage by the same number of days,
+     * so the schedule stays relative to the date. A changed date or plan reschedules the running workflow.
+     */
+    @Transactional
+    public ItemDetail edit(String ownerUid, UUID id, EditItem e) {
+        WaitingItem item = require(ownerUid, id);
+        if (item.status().isTerminal()) {
+            throw new InvalidStateException("Item is already " + item.status());
+        }
+        java.math.BigDecimal amount = e.amount() != null ? e.amount() : item.amount();
+        String currency = e.currency() != null ? e.currency() : item.currency();
+        if (amount != null && currency == null) {
+            throw new IllegalArgumentException("currency is required when amount is given");
+        }
+        LocalDate expected = e.expectedBy() != null ? e.expectedBy() : item.expectedBy();
+        EscalationPlan plan = e.plan() != null ? e.plan()
+                : shifted(item.plan(), ChronoUnit.DAYS.between(item.expectedBy(), expected));
+        String title = e.title() != null ? e.title().strip() : item.title();
+        String counterparty = e.counterparty() != null ? e.counterparty().strip() : item.counterparty();
+        String email = e.counterpartyEmail() != null ? e.counterpartyEmail() : item.counterpartyEmail();
+
+        List<String> changed = new java.util.ArrayList<>();
+        if (!title.equals(item.title())) changed.add("title");
+        if (!counterparty.equals(item.counterparty())) changed.add("counterparty");
+        if (!java.util.Objects.equals(email, item.counterpartyEmail())) changed.add("counterparty email");
+        if (!java.util.Objects.equals(amount, item.amount()) || !java.util.Objects.equals(currency, item.currency())) {
+            changed.add("amount");
+        }
+        if (!expected.equals(item.expectedBy())) changed.add("expected date");
+        if (!plan.equals(item.plan())) changed.add("schedule");
+        if (changed.isEmpty()) {
+            return detailOf(item);
+        }
+
+        OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS); // what PostgreSQL stores
+        WaitingItem updated = new WaitingItem(item.id(), item.ownerUid(), title, counterparty, email, item.category(),
+                amount, currency, expected, item.status(), item.outcome(), item.replyToken(), item.workflowId(), plan,
+                item.createdAt(), now, item.closedAt());
+        items.updateDetails(updated, now);
+        events.append(id, ownerUid, EventType.EDITED, "Changed: " + String.join(", ", changed), null, null, now);
+        if (!plan.equals(item.plan()) || !expected.equals(item.expectedBy())) {
+            scheduler.reschedule(id, plan); // failure rolls back the edit
+        }
+        return detail(require(ownerUid, id), safeState(id));
+    }
+
+    private static EscalationPlan shifted(EscalationPlan p, long days) {
+        int d = (int) days;
+        return new EscalationPlan(p.nudgeAfterDays() + d, p.escalateAfterDays() + d,
+                p.hasFinalNotice() ? p.finalNoticeAfterDays() + d : 0, p.expireAfterDays() + d);
     }
 
     @Transactional

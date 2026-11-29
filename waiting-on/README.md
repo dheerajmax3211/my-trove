@@ -111,6 +111,7 @@ Another user's item looks exactly like a missing one (404).
 | `GET /v1/items/{id}` | item + live `followUp` (`stage`, `nextAction`, `nextActionAt`, `snoozedDays`) queried from the workflow, and `nextStep` (`action`, `at`, `source`): `source` is `WORKFLOW` when the workflow answered (snoozes, reply holds and refusals included) and `PLAN` when it did not (read off the stored plan from `createdAt`; ignores snoozes). `nextStep` is null once the item is closed. Every item response (create, list, resolve, snooze, cancel) carries both fields |
 | `POST /v1/items/{id}/resolve` | body `{"outcome": "..."}` optional. 409 if already closed |
 | `POST /v1/items/{id}/snooze` | `{"days": 1..90}`; shifts every remaining stage |
+| `PATCH /v1/items/{id}` | Edits an open item: title, counterparty, email, amount, currency, expected date, plan. Null fields stay. A new date shifts the schedule by the same days; a new plan replaces it; either reschedules the running workflow. Closed items return 409. Logs an `EDITED` timeline event |
 | `POST /v1/items/{id}/cancel` | stop tracking |
 | `GET /v1/items/{id}/timeline` | append-only event list, oldest first (`CREATED NUDGE_SENT ESCALATION_DRAFTED FINAL_NOTICE_DRAFTED REPLY_RECEIVED SNOOZED RESOLVED EXPIRED CANCELLED`; drafted letters are in `detail`) |
 | `GET /v1/items/{id}/draft?tone=ESCALATION\|FINAL_NOTICE\|NUDGE` | preview the letter as of today; stores and sends nothing |

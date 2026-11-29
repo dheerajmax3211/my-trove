@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -550,5 +551,42 @@ class WaitingOnApiTest {
         String a = replyAddress("uid-tok", create("uid-tok", itemJson("a", "OTHER", null)));
         String b = replyAddress("uid-tok", create("uid-tok", itemJson("b", "OTHER", null)));
         assertThat(a).isNotEqualTo(b).matches("waiting\\+[a-f0-9]{20}@reply\\.waiting-on\\.local");
+    }
+
+    @Test
+    void editMovesTheDateAndTheScheduleAndIsOnTheTimeline() throws Exception {
+        String uid = "uid-edit";
+        String id = create(uid, itemJson("Taki loan", "OTHER", FAST_PLAN));
+        String later = LocalDate.now().plusDays(11).toString(); // expected date moves 10 days later
+
+        mvc.perform(patch("/v1/items/" + id).header("Authorization", bearer(uid))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Taki loan (revised)\",\"amount\":30000,\"currency\":\"INR\","
+                                + "\"expectedBy\":\"" + later + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Taki loan (revised)"))
+                .andExpect(jsonPath("$.amount").value(30000))
+                .andExpect(jsonPath("$.plan.nudgeAfterDays").value(12))   // 2 + 10 days moved
+                .andExpect(jsonPath("$.plan.expireAfterDays").value(20));
+        assertThat(timelineTypes(uid, id)).containsExactly("CREATED", "EDITED");
+
+        temporal.sleep(Duration.ofDays(11)); // the old nudge day 2 is long past: nothing sent yet
+        assertThat(timelineTypes(uid, id)).containsExactly("CREATED", "EDITED");
+        temporal.sleep(Duration.ofDays(2)); // the new nudge day 12 has come
+        awaitStatus(uid, id, "NUDGED");
+    }
+
+    @Test
+    void editOfAClosedItemIsRejectedAndOtherUsersCannotEdit() throws Exception {
+        String uid = "uid-edit-closed";
+        String id = create(uid, itemJson("Parcel", "DELIVERY", FAST_PLAN));
+        mvc.perform(patch("/v1/items/" + id).header("Authorization", bearer("uid-someone-else"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"nope\"}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/v1/items/" + id + "/resolve").header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk());
+        mvc.perform(patch("/v1/items/" + id).header("Authorization", bearer(uid))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"late\"}"))
+                .andExpect(status().isConflict());
     }
 }

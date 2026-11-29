@@ -1,5 +1,6 @@
 package com.personalplatform.waitingon.workflow;
 
+import com.personalplatform.waitingon.escalation.EscalationPlan;
 import com.personalplatform.waitingon.reply.ReplyOutcome;
 import io.temporal.workflow.QueryMethod;
 import io.temporal.workflow.SignalMethod;
@@ -31,6 +32,10 @@ public interface FollowUpWorkflow {
     /** Postpones every remaining stage by this many days (1..90, otherwise ignored). */
     @SignalMethod
     void snooze(int days);
+
+    /** Replaces the remaining schedule (an edited date or plan). Stages already run are not repeated. */
+    @SignalMethod
+    void reschedule(EscalationPlan plan);
 
     /** The user gave up. Cancels pending timers and closes the item as CANCELLED. */
     @SignalMethod
