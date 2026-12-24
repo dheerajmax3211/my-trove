@@ -12,7 +12,7 @@
 	<name>gateway</name>
 	<description>gateway: the single public entrance (authn, token exchange, rate limits, metering)</description>
 	<properties>
-		<spring-cloud.version>2026.0.0</spring-cloud.version>
+		<spring-cloud.version>2026.0.1</spring-cloud.version>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
